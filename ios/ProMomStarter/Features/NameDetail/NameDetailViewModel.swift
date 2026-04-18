@@ -22,6 +22,8 @@ final class NameDetailViewModel {
 
     private let nameID: String
     private let apiClient: NameSparkAPIClientProtocol
+    private var loadTask: Task<Void, Never>?
+    private var saveTask: Task<Void, Never>?
 
     init(nameID: String, seedName: String, apiClient: NameSparkAPIClientProtocol) {
         self.nameID = nameID
@@ -29,44 +31,91 @@ final class NameDetailViewModel {
         self.apiClient = apiClient
     }
 
+    deinit {
+        loadTask?.cancel()
+        saveTask?.cancel()
+    }
+
     func viewDidLoad() {
-        Task {
-            await loadDetail()
-        }
+        loadDetail()
+    }
+
+    func retryLoad() {
+        loadDetail()
     }
 
     func toggleFavorite() {
-        guard state.detail != nil else {
+        guard let currentDetail = state.detail else {
             state.errorMessage = "Load the name detail before saving."
             delegate?.nameDetailViewModelDidUpdate(self)
             return
         }
 
-        Task {
-            state.isSaving = true
-            state.errorMessage = nil
-            delegate?.nameDetailViewModelDidUpdate(self)
+        guard !state.isSaving else { return }
 
-            // INTERVIEW TODO:
-            // Call the favorite mutation endpoint, update the current detail,
-            // and push the updated state back to the results screen.
+        saveTask?.cancel()
 
-            state.isSaving = false
-            delegate?.nameDetailViewModelDidUpdate(self)
+        let newValue = !currentDetail.isFavorite
+        state.isSaving = true
+        state.errorMessage = nil
+        delegate?.nameDetailViewModelDidUpdate(self)
+
+        saveTask = Task { [weak self] in
+            guard let self else { return }
+
+            do {
+                let updated = try await self.apiClient.updateFavorite(
+                    id: self.nameID,
+                    isFavorite: newValue
+                )
+                try Task.checkCancellation()
+
+                self.state.isSaving = false
+                self.state.detail = updated
+                self.state.errorMessage = nil
+                self.delegate?.nameDetailViewModelDidUpdate(self)
+                self.onFavoriteUpdated?(updated)
+            } catch is CancellationError {
+                return
+            } catch {
+                if Task.isCancelled {
+                    return
+                }
+                self.state.isSaving = false
+                self.state.errorMessage = "Could not update favorite. Please try again."
+                self.delegate?.nameDetailViewModelDidUpdate(self)
+            }
         }
     }
 
-    private func loadDetail() async {
+    private func loadDetail() {
+        loadTask?.cancel()
+
         state.isLoading = true
         state.errorMessage = nil
         delegate?.nameDetailViewModelDidUpdate(self)
 
-        // INTERVIEW TODO:
-        // Fetch the name detail payload, surface failure clearly, and decide
-        // how you want the empty/detail states to behave while loading.
-        _ = apiClient
+        loadTask = Task { [weak self] in
+            guard let self else { return }
 
-        state.isLoading = false
-        delegate?.nameDetailViewModelDidUpdate(self)
+            do {
+                let detail = try await self.apiClient.fetchDetail(id: self.nameID)
+                try Task.checkCancellation()
+
+                self.state.isLoading = false
+                self.state.detail = detail
+                self.state.errorMessage = nil
+                self.delegate?.nameDetailViewModelDidUpdate(self)
+            } catch is CancellationError {
+                return
+            } catch {
+                if Task.isCancelled {
+                    return
+                }
+                self.state.isLoading = false
+                self.state.errorMessage = "Could not load this name. Pull back and try again."
+                self.delegate?.nameDetailViewModelDidUpdate(self)
+            }
+        }
     }
 }
