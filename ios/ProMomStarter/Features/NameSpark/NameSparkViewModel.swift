@@ -15,6 +15,7 @@ final class NameSparkViewModel {
         var hasPerformedSearch = false
         var results: [NameSearchResult] = []
         var errorMessage: String?
+        var showSavedOnly = false
     }
 
     weak var delegate: NameSparkViewModelDelegate?
@@ -41,6 +42,18 @@ final class NameSparkViewModel {
 
     var savedResultsCount: Int {
         state.results.filter { $0.isFavorite }.count
+    }
+
+    var displayedResults: [NameSearchResult] {
+        state.showSavedOnly
+            ? state.results.filter { $0.isFavorite }
+            : state.results
+    }
+
+    func setShowSavedOnly(_ isOn: Bool) {
+        guard state.showSavedOnly != isOn else { return }
+        state.showSavedOnly = isOn
+        delegate?.nameSparkViewModelDidUpdate(self)
     }
 
     func setGender(at index: Int) {
@@ -78,8 +91,9 @@ final class NameSparkViewModel {
     }
 
     func result(at indexPath: IndexPath) -> NameSearchResult? {
-        guard state.results.indices.contains(indexPath.row) else { return nil }
-        return state.results[indexPath.row]
+        let list = displayedResults
+        guard list.indices.contains(indexPath.row) else { return nil }
+        return list[indexPath.row]
     }
 
     func findNames() {

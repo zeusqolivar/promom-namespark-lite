@@ -4,6 +4,7 @@ import UIKit
 final class AppCoordinator {
     private let navigationController: UINavigationController
     private let environment: AppEnvironment
+    private var resultsViewModel: NameSparkViewModel?
 
     init(navigationController: UINavigationController, environment: AppEnvironment) {
         self.navigationController = navigationController
@@ -18,6 +19,7 @@ final class AppCoordinator {
             self?.showDetail(for: result)
         }
 
+        resultsViewModel = viewModel
         navigationController.setViewControllers([viewController], animated: false)
     }
 
@@ -27,11 +29,12 @@ final class AppCoordinator {
             seedName: result.name,
             apiClient: environment.apiClient
         )
-        let viewController = NameDetailViewController(viewModel: viewModel)
 
-        // INTERVIEW TODO:
-        // Once favorite mutations are implemented, decide how to propagate the
-        // updated state back into the results screen.
+        viewModel.onFavoriteUpdated = { [weak self] detail in
+            self?.resultsViewModel?.applyFavoriteUpdate(detail)
+        }
+
+        let viewController = NameDetailViewController(viewModel: viewModel)
         navigationController.pushViewController(viewController, animated: true)
     }
 }
