@@ -77,7 +77,7 @@ final class NameSparkViewController: UIViewController {
         heroLabel.setPromomText("Find names for your shortlist.", style: .heroTitle, numberOfLines: 0)
 
         subtitleLabel.setPromomText(
-            "Search, detail, and favorite are intentionally unfinished.",
+            "Pick your filters to explore curated baby names.",
             style: .smallBody,
             color: ProMomColor.textSecondary,
             numberOfLines: 0

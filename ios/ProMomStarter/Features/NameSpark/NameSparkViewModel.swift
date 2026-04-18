@@ -21,9 +21,14 @@ final class NameSparkViewModel {
     private(set) var state = State()
 
     private let apiClient: NameSparkAPIClientProtocol
+    private var searchTask: Task<Void, Never>?
 
     init(apiClient: NameSparkAPIClientProtocol) {
         self.apiClient = apiClient
+    }
+
+    deinit {
+        searchTask?.cancel()
     }
 
     func viewDidLoad() {
@@ -32,6 +37,10 @@ final class NameSparkViewModel {
 
     var isFindButtonEnabled: Bool {
         state.selectedGender != nil || !state.selectedOrigins.isEmpty || !state.startingLetter.isEmpty
+    }
+
+    var savedResultsCount: Int {
+        state.results.filter { $0.isFavorite }.count
     }
 
     func setGender(at index: Int) {
@@ -60,11 +69,10 @@ final class NameSparkViewModel {
     }
 
     func updateStartingLetter(_ rawValue: String) {
-        state.startingLetter = rawValue
+        let trimmed = rawValue
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .uppercased()
-            .prefix(1)
-            .description
+        state.startingLetter = String(trimmed.prefix(1))
 
         delegate?.nameSparkViewModelDidUpdate(self)
     }
@@ -75,13 +83,77 @@ final class NameSparkViewModel {
     }
 
     func findNames() {
-        // INTERVIEW TODO:
-        // Build a request from the selected filters, call the backend search
-        // route, and make loading/error/empty states explicit. This is also a
-        // good place to decide how you want to handle overlapping searches.
-        _ = apiClient
-        state.hasPerformedSearch = true
-        state.errorMessage = "Starter shell only. Implement the NameSpark search flow."
+        searchTask?.cancel()
+
+        let request = buildRequest()
+        state.isLoading = true
+        state.errorMessage = nil
         delegate?.nameSparkViewModelDidUpdate(self)
+
+        searchTask = Task { [weak self] in
+            guard let self else { return }
+
+            do {
+                let results = try await self.apiClient.search(request: request)
+                try Task.checkCancellation()
+
+                self.state.isLoading = false
+                self.state.hasPerformedSearch = true
+                self.state.results = results
+                self.state.errorMessage = nil
+                self.delegate?.nameSparkViewModelDidUpdate(self)
+            } catch is CancellationError {
+                return
+            } catch {
+                if Task.isCancelled {
+                    return
+                }
+                self.state.isLoading = false
+                self.state.hasPerformedSearch = true
+                self.state.results = []
+                self.state.errorMessage = Self.presentableErrorMessage(from: error)
+                self.delegate?.nameSparkViewModelDidUpdate(self)
+            }
+        }
+    }
+
+    func applyFavoriteUpdate(_ detail: NameDetail) {
+        guard let index = state.results.firstIndex(where: { $0.id == detail.id }) else {
+            return
+        }
+
+        let existing = state.results[index]
+        state.results[index] = NameSearchResult(
+            id: existing.id,
+            name: existing.name,
+            meaning: existing.meaning,
+            gender: existing.gender,
+            origin: existing.origin,
+            matchScore: existing.matchScore,
+            isFavorite: detail.isFavorite
+        )
+
+        delegate?.nameSparkViewModelDidUpdate(self)
+    }
+
+    private func buildRequest() -> NameSparkSearchRequest {
+        let sortedOrigins = state.selectedOrigins
+            .sorted { $0.rawValue < $1.rawValue }
+
+        let letter = state.startingLetter.isEmpty ? nil : state.startingLetter
+
+        return NameSparkSearchRequest(
+            gender: state.selectedGender,
+            origins: sortedOrigins,
+            startingLetter: letter,
+            limit: nil
+        )
+    }
+
+    private static func presentableErrorMessage(from error: Error) -> String {
+        if let httpError = error as? HTTPClientError {
+            return httpError.errorDescription ?? "Search failed. Please try again."
+        }
+        return "Search failed. Please try again."
     }
 }
