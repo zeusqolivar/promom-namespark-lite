@@ -21,6 +21,13 @@ final class NameSparkViewModel {
     weak var delegate: NameSparkViewModelDelegate?
     private(set) var state = State()
 
+    #if DEBUG
+    var stateForTesting: State {
+        get { state }
+        set { state = newValue }
+    }
+    #endif
+
     private let apiClient: NameSparkAPIClientProtocol
     private var searchTask: Task<Void, Never>?
 
