@@ -79,7 +79,13 @@ final class NameResultCell: UITableViewCell {
         nameLabel.text = result.name
         meaningLabel.text = result.meaning
         metadataLabel.text = result.metadataLine
-        favoriteLabel.text = result.isFavorite ? "Saved" : "Tap for details"
+        if result.isFavorite {
+            favoriteLabel.text = "♥ Saved"
+            favoriteLabel.textColor = ProMomColor.accent
+        } else {
+            favoriteLabel.text = "Tap for details"
+            favoriteLabel.textColor = ProMomColor.textInactive
+        }
         scoreBadgeView.configure(score: result.matchScore)
     }
 }

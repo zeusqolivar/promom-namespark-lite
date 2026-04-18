@@ -20,7 +20,11 @@ final class NameSparkViewController: UIViewController {
     private let startingLetterLabel = UILabel()
     private let startingLetterField = UITextField()
     private let findButton = UIButton(type: .system)
+    private let resultsHeaderRow = UIStackView()
     private let resultsLabel = UILabel()
+    private let savedToggleStack = UIStackView()
+    private let savedToggleLabel = UILabel()
+    private let savedToggle = UISwitch()
     private let messageView = MessageView()
 
     private var originButtons: [NameOrigin: FilterChipButton] = [:]
@@ -77,7 +81,7 @@ final class NameSparkViewController: UIViewController {
         heroLabel.setPromomText("Find names for your shortlist.", style: .heroTitle, numberOfLines: 0)
 
         subtitleLabel.setPromomText(
-            "Search, detail, and favorite are intentionally unfinished.",
+            "Pick your filters to explore curated baby names.",
             style: .smallBody,
             color: ProMomColor.textSecondary,
             numberOfLines: 0
@@ -142,6 +146,26 @@ final class NameSparkViewController: UIViewController {
 
         resultsLabel.setPromomText("Results", style: .sectionTitle)
 
+        savedToggleLabel.setPromomText("Saved only", style: .captionStrong, color: ProMomColor.textSecondary)
+        savedToggle.onTintColor = ProMomColor.accent
+        savedToggle.translatesAutoresizingMaskIntoConstraints = false
+        savedToggle.addTarget(self, action: #selector(savedToggleChanged), for: .valueChanged)
+
+        savedToggleStack.translatesAutoresizingMaskIntoConstraints = false
+        savedToggleStack.axis = .horizontal
+        savedToggleStack.spacing = 8
+        savedToggleStack.alignment = .center
+        savedToggleStack.addArrangedSubview(savedToggleLabel)
+        savedToggleStack.addArrangedSubview(savedToggle)
+
+        resultsLabel.translatesAutoresizingMaskIntoConstraints = false
+        resultsHeaderRow.translatesAutoresizingMaskIntoConstraints = false
+        resultsHeaderRow.axis = .horizontal
+        resultsHeaderRow.alignment = .center
+        resultsHeaderRow.distribution = .equalSpacing
+        resultsHeaderRow.addArrangedSubview(resultsLabel)
+        resultsHeaderRow.addArrangedSubview(savedToggleStack)
+
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = .clear
         tableView.separatorStyle = .none
@@ -168,7 +192,6 @@ final class NameSparkViewController: UIViewController {
             findButton,
         ].forEach { $0.translatesAutoresizingMaskIntoConstraints = false }
 
-        resultsLabel.translatesAutoresizingMaskIntoConstraints = false
         messageView.translatesAutoresizingMaskIntoConstraints = false
 
         let filterStack = UIStackView(arrangedSubviews: [
@@ -185,7 +208,7 @@ final class NameSparkViewController: UIViewController {
         filterStack.spacing = 8
         filterCardView.addSubview(filterStack)
 
-        [heroLabel, subtitleLabel, filterCardView, resultsLabel, messageView].forEach {
+        [heroLabel, subtitleLabel, filterCardView, resultsHeaderRow, messageView].forEach {
             headerStackView.addArrangedSubview($0)
         }
 
@@ -271,6 +294,11 @@ final class NameSparkViewController: UIViewController {
         viewModel.findNames()
     }
 
+    @objc
+    private func savedToggleChanged() {
+        viewModel.setShowSavedOnly(savedToggle.isOn)
+    }
+
     private func render() {
         if viewModel.state.isLoading {
             loadingIndicator.startAnimating()
@@ -288,21 +316,37 @@ final class NameSparkViewController: UIViewController {
         findButton.isEnabled = viewModel.isFindButtonEnabled
         findButton.alpha = viewModel.isFindButtonEnabled ? 1 : 0.55
 
+        if savedToggle.isOn != viewModel.state.showSavedOnly {
+            savedToggle.setOn(viewModel.state.showSavedOnly, animated: false)
+        }
+
+        let savedCount = viewModel.savedResultsCount
+        let baseTitle = viewModel.state.showSavedOnly ? "Saved" : "Results"
+        resultsLabel.text = savedCount > 0 ? "\(baseTitle) (\(savedCount) saved)" : baseTitle
+
         if let errorMessage = viewModel.state.errorMessage {
             messageView.show(message: errorMessage, tintColor: ProMomColor.warning)
         } else if viewModel.state.isLoading {
             messageView.show(message: "Searching names…", tintColor: ProMomColor.textSecondary)
-        } else if viewModel.state.results.isEmpty {
-            let helperMessage = viewModel.state.hasPerformedSearch
-                ? "No names match those filters."
-                : "Choose filters, then tap Find names."
-            messageView.show(message: helperMessage, tintColor: ProMomColor.textSecondary)
+        } else if viewModel.displayedResults.isEmpty {
+            messageView.show(message: emptyStateMessage, tintColor: ProMomColor.textSecondary)
         } else {
             messageView.hide()
         }
 
         tableView.reloadData()
         updateTableHeaderLayout()
+    }
+
+    private var emptyStateMessage: String {
+        if viewModel.state.showSavedOnly {
+            return viewModel.state.results.isEmpty
+                ? "Run a search first, then save names to see them here."
+                : "No saved names in this search. Tap a name to save it."
+        }
+        return viewModel.state.hasPerformedSearch
+            ? "No names match those filters."
+            : "Choose filters, then tap Find names."
     }
 
     private var selectedGenderIndex: Int {
@@ -327,7 +371,7 @@ extension NameSparkViewController: NameSparkViewModelDelegate {
 
 extension NameSparkViewController: UITableViewDataSource {
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        viewModel.state.results.count
+        viewModel.displayedResults.count
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {

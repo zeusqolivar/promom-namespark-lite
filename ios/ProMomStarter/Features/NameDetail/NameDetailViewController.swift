@@ -148,9 +148,6 @@ final class NameDetailViewController: UIViewController {
     }
 
     private func render() {
-        // INTERVIEW TODO:
-        // Tighten the loading, error, and favorite-button behavior here. The
-        // starter intentionally leaves the detail UX unfinished.
         if viewModel.state.isLoading || viewModel.state.isSaving {
             loadingIndicator.startAnimating()
         } else {
@@ -158,6 +155,7 @@ final class NameDetailViewController: UIViewController {
         }
 
         if let detail = viewModel.state.detail {
+            cardView.isHidden = false
             title = detail.name
             nameLabel.text = detail.name
             genderLabel.text = detail.gender.displayTitle
@@ -168,6 +166,7 @@ final class NameDetailViewController: UIViewController {
             insightLabel.text = detail.insight
             favoriteButton.setPromomTitle(detail.isFavorite ? "Saved to favorites" : "Save to favorites")
         } else {
+            cardView.isHidden = true
             genderLabel.text = nil
             originLabel.text = nil
         }
@@ -178,8 +177,9 @@ final class NameDetailViewController: UIViewController {
             messageView.hide()
         }
 
-        favoriteButton.isEnabled = !viewModel.state.isSaving
-        favoriteButton.alpha = viewModel.state.isSaving ? 0.6 : 1
+        let canInteract = viewModel.state.detail != nil && !viewModel.state.isSaving && !viewModel.state.isLoading
+        favoriteButton.isEnabled = canInteract
+        favoriteButton.alpha = canInteract ? 1 : 0.6
     }
 }
 
